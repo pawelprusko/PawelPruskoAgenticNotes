@@ -2,11 +2,9 @@ import { Check, Copy } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { SITE_CONFIG } from '../config/site';
 
-/**
- * Contact form endpoint (FormSubmit AJAX).
- * Swap this URL later if migrating to Formspree or Web3Forms.
- */
-const CONTACT_ENDPOINT = 'https://formsubmit.co/ajax/pruskopawel@gmail.com';
+const WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit';
+const WEB3FORMS_ACCESS_KEY = '8e33ab9f-9031-431e-8de9-f6a5c92aad96';
+const REQUEST_TIMEOUT_MS = 12000;
 
 interface FormErrors {
   name?: string;
@@ -14,12 +12,7 @@ interface FormErrors {
   message?: string;
 }
 
-type SubmitState =
-  | { status: 'idle' }
-  | { status: 'submitting' }
-  | { status: 'success' }
-  | { status: 'notice'; text: string }
-  | { status: 'error'; text: string };
+type SubmitState = 'idle' | 'submitting' | 'success' | 'error';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -29,10 +22,10 @@ export function ContactSection() {
   const [message, setMessage] = useState('');
   const [honey, setHoney] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
-  const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
+  const [submitState, setSubmitState] = useState<SubmitState>('idle');
   const [copied, setCopied] = useState(false);
 
-  const isSubmitting = submitState.status === 'submitting';
+  const isSubmitting = submitState === 'submitting';
 
   const validate = (): FormErrors => {
     const next: FormErrors = {};
@@ -62,62 +55,53 @@ export function ContactSection() {
     const trimmedEmail = email.trim();
     const trimmedMessage = message.trim();
 
-    setSubmitState({ status: 'submitting' });
+    setSubmitState('submitting');
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const response = await fetch(CONTACT_ENDPOINT, {
+      const response = await fetch(WEB3FORMS_ENDPOINT, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
         body: JSON.stringify({
+          access_key: WEB3FORMS_ACCESS_KEY,
           name: trimmedName,
           email: trimmedEmail,
           message: trimmedMessage,
-          _subject: `Agentic Notes: Note from ${trimmedName}`,
-          _captcha: 'false',
-          _template: 'table',
-          _honey: honey,
+          subject: `Agentic Notes: Note from ${trimmedName}`,
+          from_name: 'Agentic Notes',
         }),
+        signal: controller.signal,
       });
 
-      let data: { success?: boolean | string; message?: string } = {};
-      try {
-        data = await response.json();
-      } catch {
-        data = {};
+      const contentType = response.headers.get('content-type') ?? '';
+      let data: { success?: unknown } | null = null;
+
+      if (contentType.toLowerCase().includes('application/json')) {
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
       }
 
-      if (!response.ok) {
-        setSubmitState({
-          status: 'error',
-          text: `Unable to send your message right now. Please email ${SITE_CONFIG.contactEmail} directly.`,
-        });
-        return;
-      }
-
-      const isSuccess = data.success === true || data.success === 'true';
-
-      if (isSuccess) {
+      if (response.ok && data !== null && data.success === true) {
         setName('');
         setEmail('');
         setMessage('');
         setHoney('');
-        setSubmitState({ status: 'success' });
+        setSubmitState('success');
       } else {
-        setSubmitState({
-          status: 'notice',
-          text:
-            data.message?.trim() ||
-            `Your message could not be confirmed yet. Please email ${SITE_CONFIG.contactEmail} directly.`,
-        });
+        setSubmitState('error');
       }
     } catch {
-      setSubmitState({
-        status: 'error',
-        text: `Unable to send your message right now. Please email ${SITE_CONFIG.contactEmail} directly.`,
-      });
+      setSubmitState('error');
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   };
 
@@ -163,7 +147,7 @@ export function ContactSection() {
         {/* Visually hidden honeypot field for spam protection */}
         <input
           type="text"
-          name="_honey"
+          name="botcheck"
           value={honey}
           onChange={(event) => setHoney(event.target.value)}
           tabIndex={-1}
@@ -304,7 +288,7 @@ export function ContactSection() {
           </div>
         </div>
 
-        {submitState.status === 'success' && (
+        {submitState === 'success' && (
           <div
             role="status"
             aria-live="polite"
@@ -315,22 +299,15 @@ export function ContactSection() {
           </div>
         )}
 
-        {submitState.status === 'notice' && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#525252]"
-          >
-            <p className="text-[#0A0A0A]">{submitState.text}</p>
-          </div>
-        )}
-
-        {submitState.status === 'error' && (
+        {submitState === 'error' && (
           <div
             role="alert"
             className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#0A0A0A]"
           >
-            {submitState.text}
+            <p className="font-medium">Could not send your message.</p>
+            <p className="mt-1 text-[#525252]">
+              Please try again or email {SITE_CONFIG.contactEmail} directly.
+            </p>
           </div>
         )}
       </form>
