@@ -14,7 +14,7 @@ import { PortfolioBridge } from './components/PortfolioBridge';
 import { SITE_CONFIG } from './config/site';
 import { getSortedArticles } from './data/articles';
 
-const BASE_TITLE = `${SITE_CONFIG.authorName} — ${SITE_CONFIG.publicationName}`;
+const BASE_TITLE = `${SITE_CONFIG.authorName} / ${SITE_CONFIG.publicationName}`;
 
 function parseSlugFromHash(hash: string): string | null {
   const normalized = hash.replace(/^#/, '');
@@ -66,7 +66,7 @@ export default function App() {
 
   useEffect(() => {
     if (activeArticle) {
-      document.title = `${activeArticle.title} — ${SITE_CONFIG.authorName}`;
+      document.title = `${activeArticle.title} | ${SITE_CONFIG.authorName}`;
     } else {
       document.title = BASE_TITLE;
     }
@@ -112,35 +112,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const navigateSection = useCallback(
-    (sectionId: 'archive' | 'contact') => {
-      const scrollToTarget = () => {
-        const element = document.getElementById(sectionId);
-        if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      };
-
-      if (activeSlug !== null) {
-        if (window.location.hash) {
-          window.history.pushState(null, '', window.location.pathname + window.location.search);
-        }
-        setActiveSlug(null);
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(scrollToTarget);
-        });
-      } else {
-        scrollToTarget();
-      }
-    },
-    [activeSlug],
-  );
-
   return (
     <div className="flex min-h-screen flex-col bg-white text-[#0A0A0A]">
       <Header
         onNavigateHome={navigateHome}
-        onNavigateSection={navigateSection}
         readingProgress={activeArticle ? readingProgress : null}
       />
 
@@ -181,7 +156,7 @@ export default function App() {
                 PERSPECTIVES
               </p>
               <h1 className="mt-6 max-w-3xl text-balance text-2xl font-light leading-[1.42] tracking-[-0.018em] text-[#0A0A0A] sm:text-[32px] sm:leading-[1.38]">
-                Essays on Agentic Experience Design through a UX lens—how to make non-deterministic, data-complex AI products clear, controllable, and trustworthy.
+                Essays on Agentic Experience Design through a UX lens: how to make non-deterministic, data-complex AI products clear, controllable, and trustworthy.
               </h1>
             </section>
 

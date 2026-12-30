@@ -1,6 +1,6 @@
 export const SITE_CONFIG = {
-  authorName: 'Paweł Prusko',
-  publicationName: 'Agentic Field Notes',
+  authorName: 'Pawel Prusko',
+  publicationName: 'Agentic Notes',
   contactEmail: 'pruskopawel@gmail.com',
   portfolioUrl: 'https://pawel-prusko-ux-ax-designer-portfol-gamma.vercel.app/',
   linkedinUrl: 'https://www.linkedin.com/in/pawelprusko/',

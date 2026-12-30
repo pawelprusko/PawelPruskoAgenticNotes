@@ -84,7 +84,7 @@ export function ContactSection() {
 
     // Frontend-only graceful fallback: open a pre-filled mailto: draft.
     const subject = encodeURIComponent(
-      `Agentic Field Notes — Note from ${trimmedName}`,
+      `Agentic Notes: Note from ${trimmedName}`,
     );
     const body = encodeURIComponent(
       `Name: ${trimmedName}\nEmail: ${trimmedEmail}\n\n${trimmedMessage}`,
@@ -297,7 +297,7 @@ export function ContactSection() {
             aria-live="polite"
             className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#0A0A0A]"
           >
-            Thank you—your message has been sent.
+            Thank you. Your message has been sent.
           </div>
         )}
 

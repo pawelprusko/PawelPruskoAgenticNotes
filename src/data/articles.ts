@@ -80,7 +80,7 @@ export const articles: Article[] = [
       {
         type: 'blockquote',
         text: 'Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam, nisi ut aliquid ex ea commodi consequatur quis autem vel eum iure reprehenderit.',
-        citation: 'Lorem Ipsum — Placeholder Note',
+        citation: 'Lorem Ipsum, Placeholder Note',
       },
       {
         type: 'h3',
