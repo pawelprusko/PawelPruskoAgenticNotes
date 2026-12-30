@@ -2,11 +2,24 @@ import { Check, Copy } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { SITE_CONFIG } from '../config/site';
 
+/**
+ * Contact form endpoint (FormSubmit AJAX).
+ * Swap this URL later if migrating to Formspree or Web3Forms.
+ */
+const CONTACT_ENDPOINT = 'https://formsubmit.co/ajax/pruskopawel@gmail.com';
+
 interface FormErrors {
   name?: string;
   email?: string;
   message?: string;
 }
+
+type SubmitState =
+  | { status: 'idle' }
+  | { status: 'submitting' }
+  | { status: 'success' }
+  | { status: 'notice'; text: string }
+  | { status: 'error'; text: string };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -14,15 +27,12 @@ export function ContactSection() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
+  const [honey, setHoney] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [status, setStatus] = useState<
-    | { type: 'idle' }
-    | { type: 'mailto'; href: string }
-    | { type: 'sent' }
-    | { type: 'error'; text: string }
-  >({ type: 'idle' });
+  const [submitState, setSubmitState] = useState<SubmitState>({ status: 'idle' });
   const [copied, setCopied] = useState(false);
+
+  const isSubmitting = submitState.status === 'submitting';
 
   const validate = (): FormErrors => {
     const next: FormErrors = {};
@@ -38,6 +48,12 @@ export function ContactSection() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    // Honeypot check: silently stop if a bot filled the hidden field.
+    if (honey.trim() !== '') {
+      return;
+    }
+
     const validationErrors = validate();
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
@@ -46,59 +62,63 @@ export function ContactSection() {
     const trimmedEmail = email.trim();
     const trimmedMessage = message.trim();
 
-    // If an external endpoint (e.g. Formspree / Web3Forms) is configured in src/config/site.ts,
-    // submit JSON directly instead of using the mailto fallback.
-    if (SITE_CONFIG.contactEndpoint) {
-      setIsSubmitting(true);
-      setStatus({ type: 'idle' });
+    setSubmitState({ status: 'submitting' });
+
+    try {
+      const response = await fetch(CONTACT_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          message: trimmedMessage,
+          _subject: `Agentic Notes: Note from ${trimmedName}`,
+          _captcha: 'false',
+          _template: 'table',
+          _honey: honey,
+        }),
+      });
+
+      let data: { success?: boolean | string; message?: string } = {};
       try {
-        const response = await fetch(SITE_CONFIG.contactEndpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            name: trimmedName,
-            email: trimmedEmail,
-            message: trimmedMessage,
-          }),
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+
+      if (!response.ok) {
+        setSubmitState({
+          status: 'error',
+          text: `Unable to send your message right now. Please email ${SITE_CONFIG.contactEmail} directly.`,
         });
-        if (!response.ok) {
-          throw new Error('Submission failed');
-        }
-        setStatus({ type: 'sent' });
+        return;
+      }
+
+      const isSuccess = data.success === true || data.success === 'true';
+
+      if (isSuccess) {
         setName('');
         setEmail('');
         setMessage('');
-      } catch {
-        setStatus({
-          type: 'error',
-          text: `Unable to send right now. Please email ${SITE_CONFIG.contactEmail} directly.`,
+        setHoney('');
+        setSubmitState({ status: 'success' });
+      } else {
+        setSubmitState({
+          status: 'notice',
+          text:
+            data.message?.trim() ||
+            `Your message could not be confirmed yet. Please email ${SITE_CONFIG.contactEmail} directly.`,
         });
-      } finally {
-        setIsSubmitting(false);
       }
-      return;
+    } catch {
+      setSubmitState({
+        status: 'error',
+        text: `Unable to send your message right now. Please email ${SITE_CONFIG.contactEmail} directly.`,
+      });
     }
-
-    // Frontend-only graceful fallback: open a pre-filled mailto: draft.
-    const subject = encodeURIComponent(
-      `Agentic Notes: Note from ${trimmedName}`,
-    );
-    const body = encodeURIComponent(
-      `Name: ${trimmedName}\nEmail: ${trimmedEmail}\n\n${trimmedMessage}`,
-    );
-    const mailtoHref = `mailto:${SITE_CONFIG.contactEmail}?subject=${subject}&body=${body}`;
-
-    const anchor = document.createElement('a');
-    anchor.href = mailtoHref;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-
-    setStatus({ type: 'mailto', href: mailtoHref });
   };
 
   const handleCopyEmail = async () => {
@@ -140,6 +160,18 @@ export function ContactSection() {
       </p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-10 space-y-6">
+        {/* Visually hidden honeypot field for spam protection */}
+        <input
+          type="text"
+          name="_honey"
+          value={honey}
+          onChange={(event) => setHoney(event.target.value)}
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="sr-only"
+        />
+
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <label
@@ -154,6 +186,7 @@ export function ContactSection() {
               type="text"
               autoComplete="name"
               required
+              disabled={isSubmitting}
               value={name}
               onChange={(event) => {
                 setName(event.target.value);
@@ -161,7 +194,7 @@ export function ContactSection() {
               }}
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? 'contact-name-error' : undefined}
-              className="mt-2 block w-full rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A]"
+              className="mt-2 block w-full rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-60"
               placeholder="Your name"
             />
             {errors.name && (
@@ -184,6 +217,7 @@ export function ContactSection() {
               type="email"
               autoComplete="email"
               required
+              disabled={isSubmitting}
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);
@@ -191,7 +225,7 @@ export function ContactSection() {
               }}
               aria-invalid={Boolean(errors.email)}
               aria-describedby={errors.email ? 'contact-email-error' : undefined}
-              className="mt-2 block w-full rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A]"
+              className="mt-2 block w-full rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-60"
               placeholder="you@example.com"
             />
             {errors.email && (
@@ -214,6 +248,7 @@ export function ContactSection() {
             name="message"
             rows={5}
             required
+            disabled={isSubmitting}
             value={message}
             onChange={(event) => {
               setMessage(event.target.value);
@@ -221,7 +256,7 @@ export function ContactSection() {
             }}
             aria-invalid={Boolean(errors.message)}
             aria-describedby={errors.message ? 'contact-message-error' : undefined}
-            className="mt-2 block w-full resize-y rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] leading-relaxed text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A]"
+            className="mt-2 block w-full resize-y rounded-none border border-[#E5E5E5] bg-white px-4 py-3 text-[15px] leading-relaxed text-[#0A0A0A] placeholder:text-[#A3A3A3] transition-colors duration-150 focus:border-[#0A0A0A] focus:outline-none focus:ring-1 focus:ring-[#0A0A0A] disabled:cursor-not-allowed disabled:opacity-60"
             placeholder="Write your note..."
           />
           {errors.message && (
@@ -269,44 +304,33 @@ export function ContactSection() {
           </div>
         </div>
 
-        {status.type === 'mailto' && (
+        {submitState.status === 'success' && (
           <div
             role="status"
             aria-live="polite"
             className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#525252]"
           >
-            <p className="font-medium text-[#0A0A0A]">
-              Email client opened with your pre-filled draft.
-            </p>
-            <p className="mt-1">
-              Review and hit send in your mail app. If nothing opened,{' '}
-              <a
-                href={status.href}
-                className="text-[#0A0A0A] underline underline-offset-4 hover:opacity-75"
-              >
-                open the draft here
-              </a>{' '}
-              or copy {SITE_CONFIG.contactEmail} above.
-            </p>
+            <p className="font-medium text-[#0A0A0A]">Message sent.</p>
+            <p className="mt-1">Thanks for reaching out. I will get back to you soon.</p>
           </div>
         )}
 
-        {status.type === 'sent' && (
+        {submitState.status === 'notice' && (
           <div
             role="status"
             aria-live="polite"
-            className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#0A0A0A]"
+            className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#525252]"
           >
-            Thank you. Your message has been sent.
+            <p className="text-[#0A0A0A]">{submitState.text}</p>
           </div>
         )}
 
-        {status.type === 'error' && (
+        {submitState.status === 'error' && (
           <div
             role="alert"
-            className="border border-[#0A0A0A] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#0A0A0A]"
+            className="border border-[#E5E5E5] bg-[#F7F7F7] px-5 py-4 text-sm leading-relaxed text-[#0A0A0A]"
           >
-            {status.text}
+            {submitState.text}
           </div>
         )}
       </form>
